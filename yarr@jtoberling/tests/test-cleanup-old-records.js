@@ -82,5 +82,25 @@ const DAY_MS = 86400000;
     dm.cleanup(); DatabaseManager.instance = null;
     fs.rmSync(dir, { recursive: true, force: true });
 
+    // --- Case E: retention 0 = never delete (opt-out) ---
+    dir = mkDir();
+    cache = new SQL.Database();
+    cache.run(`CREATE TABLE IF NOT EXISTS article_cache (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, article_hash TEXT UNIQUE NOT NULL,
+        article_link TEXT NOT NULL, title TEXT, description TEXT, category TEXT,
+        channel TEXT, labelColor TEXT, pubDate TEXT, timestamp INTEGER,
+        last_accessed INTEGER, ai_response TEXT, provider TEXT, model TEXT)`);
+    cache.run(`INSERT INTO article_cache (article_hash, article_link, timestamp, last_accessed) VALUES
+        ('ancient','http://x/a',${now - 2000 * DAY_MS},${Math.floor((now - 2000 * DAY_MS) / 1000)})`);
+    fs.writeFileSync(path.join(dir, 'yarr_article_cache.db'), Buffer.from(cache.export()));
+    dm = new DatabaseManager(dir);
+    pruned = await dm.cleanupOldRecords(0);
+    assert.strictEqual(pruned, 0, 'retention 0 must not prune');
+    back = new SQL.Database(fs.readFileSync(path.join(dir, 'yarr_article_cache.db')));
+    hashes = back.exec("SELECT article_hash FROM article_cache")[0].values.map(r => r[0]);
+    assert.deepStrictEqual(hashes, ['ancient'], 'ancient row survives when pruning disabled');
+    dm.cleanup(); DatabaseManager.instance = null;
+    fs.rmSync(dir, { recursive: true, force: true });
+
     console.log('test-cleanup-old-records (P2): PASS');
 })().catch(e => { console.error('test-cleanup-old-records: FAIL -', e.message); process.exit(1); });

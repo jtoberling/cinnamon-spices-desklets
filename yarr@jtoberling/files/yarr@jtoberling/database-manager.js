@@ -865,9 +865,10 @@ class DatabaseManager {
         // Prune stale cache/read-status rows so the databases (and therefore
         // every export+write) stop growing forever. Was a no-op stub while the
         // hourly timer kept calling it. Never throws: missing/corrupt dbs are
-        // skipped silently.
-        const days = (Number.isFinite(Number(retentionDays)) && Number(retentionDays) > 0)
-            ? Math.floor(Number(retentionDays)) : 180;
+        // skipped silently. retentionDays=*** means "never delete" (opt-out).
+        const raw = Number(retentionDays);
+        let days = (Number.isFinite(raw) && raw >= 0) ? Math.floor(raw) : 180;
+        if (days === 0) return 0; // user opted out of pruning entirely
         const cutoffMs = Date.now() - days * 86400000;
         const cutoffSec = Math.floor(cutoffMs / 1000);
         let pruned = 0;
